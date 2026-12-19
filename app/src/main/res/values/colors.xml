@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#0E1116</color>
+    <color name="surface">#141922</color>
+    <color name="card">#171B22</color>
+    <color name="stroke">#242C38</color>
+    <color name="text">#E9EEF6</color>
+    <color name="text_dim">#93A0B4</color>
+    <color name="accent">#3DDC97</color>
+    <color name="accent_ink">#06231A</color>
+    <color name="user_bubble">#2B6CF6</color>
+    <color name="user_text">#FFFFFF</color>
+    <color name="model_bubble">#1B2130</color>
+    <color name="warn">#F0C36B</color>
+    <color name="warn_bg">#2A2113</color>
+    <color name="warn_stroke">#6E5320</color>
+    <color name="input_bg">#12161D</color>
+</resources>

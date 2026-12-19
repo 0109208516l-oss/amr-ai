@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AMR Ai</string>
+    <string name="header_subtitle">مخك على Gemini</string>
+    <string name="settings">الإعدادات</string>
+    <string name="send">إرسال</string>
+    <string name="input_hint">اكتب أمرك…</string>
+    <string name="greeting">أهلاً، أنا {name}. اكتب أمرك وأنا أنفذه.</string>
+    <string name="blocked_note">ده ممنوع عندي: «{item}» — الأمر ده مبعتش للموديل.</string>
+    <string name="no_key">مفيش مفتاح Gemini. حطه من الإعدادات.</string>
+    <string name="err_generic">حصلت مشكلة. جرّب تاني.</string>
+    <string name="err_network">مفيش نت أو السيرفر مش رادّ.</string>
+
+    <string name="settings_title">الإعدادات</string>
+    <string name="back">رجوع</string>
+    <string name="card_model">الموديل</string>
+    <string name="label_name">اسم الموديل</string>
+    <string name="hint_name">AMR Ai</string>
+    <string name="label_persona">شخصيته وتعليماته</string>
+    <string name="hint_persona">بترد بالعربي المصري، باختصار…</string>
+
+    <string name="card_forbidden">الأوامر الممنوعة</string>
+    <string name="forbidden_help">أي أمر فيه أي حاجة من دول مش بيوصل للموديل خالص — التطبيق بيوقفه قبل ما يتبعت.</string>
+    <string name="filter_on">شغّالة</string>
+    <string name="filter_off">مقفولة</string>
+    <string name="add_placeholder">زوّد أمر ممنوع…</string>
+    <string name="add">إضافة</string>
+    <string name="edit">تعديل</string>
+    <string name="delete">حذف</string>
+    <string name="edit_title">عدّل الأمر الممنوع</string>
+    <string name="save">حفظ</string>
+    <string name="cancel">إلغاء</string>
+    <string name="empty_list">القايمة فاضية — ضيف اللي انت عايزه يمنعه.</string>
+
+    <string name="card_conn">الاتصال</string>
+    <string name="label_key">مفتاح Gemini</string>
+    <string name="hint_key">AIza…</string>
+    <string name="show_key">إظهار</string>
+    <string name="label_model_id">اسم الموديل في جوجل</string>
+    <string name="hint_model_id">gemini-3.1-flash-lite</string>
+    <string name="card_about">عن التطبيق</string>
+    <string name="about_open_source">الكود مفتوح المصدر بالكامل — تقدر تقراه أو تعدّله:</string>
+    <string name="repo_url" translatable="false">github.com/0109208516l-oss/amr-ai</string>
+    <string name="about_version">الإصدار 1.0 — مكتوب Kotlin، ومفيش أي حاجة مخفية فيه.</string>
+</resources>

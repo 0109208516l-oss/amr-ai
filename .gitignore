@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+gemini_key.txt
+*.iml
+.idea/
+probe_models*.py
+keystore/
