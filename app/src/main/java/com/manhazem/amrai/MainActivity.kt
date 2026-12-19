@@ -45,6 +45,18 @@ class MainActivity : AppCompatActivity() {
     private var busy = false
     private var localEngine: LocalEngine? = null
     private val pendingRuns = HashSet<Int>()
+    private var lastCount = -1
+    private val statusListener: (String?) -> Unit = { s -> ui.post { showStatus(s) } }
+    private val poller = object : Runnable {
+        override fun run() {
+            val count = ChatStore(this@MainActivity).all().size
+            if (count != lastCount) {
+                lastCount = count
+                render()
+            }
+            ui.postDelayed(this, 700)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +88,27 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         render()
+        lastCount = chat.all().size
+        PipelineState.listen(statusListener)
+        showStatus(PipelineState.status)
+        ui.postDelayed(poller, 700)
+        askForNotificationPermission()
+    }
+
+    override fun onPause() {
+        ui.removeCallbacks(poller)
+        PipelineState.stopListening(statusListener)
+        super.onPause()
+    }
+
+    private fun askForNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 11)
+            }
+        }
     }
 
     private fun render() {
@@ -302,13 +335,20 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        if (inlineNetwork) {
-            deliver(work())
-        } else {
-            io.execute {
-                val result = work()
-                ui.post { deliver(result) }
+        if (responderOverride != null || inlineNetwork) {
+            if (inlineNetwork) {
+                deliver(work())
+            } else {
+                io.execute {
+                    val result = work()
+                    ui.post { deliver(result) }
+                }
             }
+        } else {
+            RunService.start(this, text)
+            // the service owns the job now; the screen stays usable and polls for the answer
+            busy = false
+            sendBtn.isEnabled = true
         }
     }
 

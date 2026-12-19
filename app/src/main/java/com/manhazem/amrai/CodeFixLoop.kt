@@ -13,9 +13,9 @@ interface CommandRunner {
 }
 
 /**
- * Write code, run it, feed the real error back to the model, fix, run again - a small bounded
- * number of times. If it still fails, he gets the code and the exact remaining error, never a
- * claim that it works.
+ * Write code, run it, feed the real error back to the model, fix, run again - and keep going until
+ * it actually runs. Two things stop it, both reported to him in one line: the same normalized error
+ * five times in a row, or the key running out of quota. Progress is reported after every attempt.
  */
 class CodeFixLoop(
     private val responder: Responder,
@@ -24,12 +24,26 @@ class CodeFixLoop(
 ) {
 
     companion object {
-        const val MAX_ATTEMPTS = 3
+        const val MAX_IDENTICAL_ERRORS = 5
+        /** A runaway ceiling only; the two real guards are the repeated error and the quota. */
+        const val HARD_CEILING = 25
         const val MAX_ERROR_CHARS = 1200
 
         private const val SYSTEM =
             "انت بتصلّح كود بايظ. هتاخد الكود ورسالة الخطأ الحقيقية من تشغيله، وتصلّح السبب بس. " +
                 "رجّع الكود كامل بعد التصليح في بلوك واحد، وسطر واحد قبله بالعربي يقول عملت إيه."
+
+        fun normalizeError(error: String): String =
+            error.lowercase()
+                .replace(Regex("[0-9]+"), "#")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+
+        fun looksLikeQuota(message: String): Boolean {
+            val m = message.lowercase()
+            return m.contains("ضغط") || m.contains("حص") || m.contains("quota") ||
+                m.contains("429") || m.contains("resource_exhausted") || m.contains("rate limit")
+        }
     }
 
     data class Outcome(val answer: String, val note: String?, val ranOk: Boolean?)
@@ -39,35 +53,62 @@ class CodeFixLoop(
         if (!runner.isAvailable()) return Outcome(answer, null, null)
 
         var current = answer
-        var lastError: String? = null
+        var lastErrorKey: String? = null
+        var sameCount = 0
+        var attempt = 0
 
-        for (attempt in 1..MAX_ATTEMPTS) {
+        while (attempt < HARD_CEILING) {
+            attempt++
             val block = CodeBlocks.extract(current).firstOrNull { it.runner != null }
                 ?: return Outcome(current, null, null)
 
-            status(if (attempt == 1) "بشغّل الكود…" else "محاولة $attempt: بشغّل تاني…")
+            status("محاولة $attempt: بشغّل الكود…")
             val out = runner.runBlocking(block)
             if (out == null) {
-                lastError = "Termux مردّش على الأمر"
-                break
+                return Outcome(current, "Termux مردّش على الأمر — اتأكد إن allow-external-apps شغّال.", false)
             }
             if (out.exitCode == 0 && out.stderr.isBlank()) {
-                return Outcome(current, "شغّلته على التليفون واشتغل من أول مرة.", true)
+                return Outcome(current, "شغّلته على التليفون واشتغل (محاولة $attempt).", true)
             }
 
-            lastError = out.errorText().take(MAX_ERROR_CHARS)
-            if (attempt == MAX_ATTEMPTS) break
+            val error = out.errorText().take(MAX_ERROR_CHARS)
+            val key = normalizeError(error)
+            if (key == lastErrorKey) sameCount++ else {
+                lastErrorKey = key
+                sameCount = 1
+            }
+            status("محاولة $attempt: " + oneLine(error) + " — بصلّح…")
 
-            status("فيه خطأ — بصلّحه…")
-            val fixed = responder.respond(
-                SYSTEM,
-                listOf(Msg(fixPrompt(current, lastError), true))
-            ).getOrNull() ?: break
-            if (CodeBlocks.extract(fixed).isEmpty()) break
-            current = fixed
+            if (sameCount >= MAX_IDENTICAL_ERRORS) {
+                return Outcome(
+                    current,
+                    "نفس الخطأ اتكرر $MAX_IDENTICAL_ERRORS مرات ومش بيتحل: " + oneLine(error),
+                    false
+                )
+            }
+
+            val fixed = responder.respond(SYSTEM, listOf(Msg(fixPrompt(current, error), true)))
+            if (fixed.isFailure) {
+                val msg = fixed.exceptionOrNull()?.message.orEmpty()
+                val note = if (looksLikeQuota(msg)) {
+                    "المفتاح خلص حصته أو عليه ضغط دلوقتي — وقفت. جرّب تاني بعد شوية."
+                } else {
+                    "التصليح وقف: " + msg
+                }
+                return Outcome(current, note, false)
+            }
+            val fixedText = fixed.getOrNull().orEmpty()
+            if (CodeBlocks.extract(fixedText).isEmpty()) {
+                return Outcome(current, "الموديل مردّش بكود بعد المحاولة $attempt.", false)
+            }
+            current = fixedText
         }
 
-        return Outcome(current, "لسه فيه خطأ بعد $MAX_ATTEMPTS محاولات: " + oneLine(lastError), false)
+        return Outcome(
+            current,
+            "وقفت بعد $HARD_CEILING محاولة والكود لسه مش شغّال: " + oneLine(lastErrorKey),
+            false
+        )
     }
 
     fun fixPrompt(code: String, error: String): String =

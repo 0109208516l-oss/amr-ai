@@ -66,5 +66,5 @@
     <string name="reference_update">حدّث المرجع</string>
     <string name="reference_reset">امسح النسخة المحفوظة</string>
     <string name="repo_url" translatable="false">github.com/0109208516l-oss/amr-ai</string>
-    <string name="about_version">الإصدار 1.2 — مكتوب Kotlin، ومفيش أي حاجة مخفية فيه.</string>
+    <string name="about_version">الإصدار 1.3 — مكتوب Kotlin، ومفيش أي حاجة مخفية فيه.</string>
 </resources>
