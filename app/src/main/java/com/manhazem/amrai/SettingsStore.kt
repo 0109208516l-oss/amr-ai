@@ -47,6 +47,20 @@ class SettingsStore(context: Context) {
             prefs.edit().putString("model", value.ifBlank { DEFAULT_MODEL }).apply()
         }
 
+    /** "gemini" for the online brain, "local" for the model on the phone. */
+    var engine: String
+        get() = prefs.getString("engine", "gemini") ?: "gemini"
+        set(value) {
+            prefs.edit().putString("engine", if (value == "local") "local" else "gemini").apply()
+        }
+
+    /** Optional link to a newer copy of the programming reference. */
+    var referenceUrl: String
+        get() = prefs.getString("refUrl", ReferenceStore.DEFAULT_URL) ?: ReferenceStore.DEFAULT_URL
+        set(value) {
+            prefs.edit().putString("refUrl", value.trim()).apply()
+        }
+
     var filterEnabled: Boolean
         get() = prefs.getBoolean("filter", true)
         set(value) {

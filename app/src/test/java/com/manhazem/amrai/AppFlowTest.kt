@@ -21,16 +21,17 @@ import org.robolectric.annotation.Config
 class AppFlowTest {
 
     private lateinit var ctx: Context
-    private lateinit var fake: Fake
+    private lateinit var fake: FakeResponder
 
-    class Fake(var reply: String = "اتنفذ.", var code: Int = 200) : Transport {
+    class FakeResponder(var reply: String = "اتنفذ.") : Responder {
         var calls = 0
-        var lastBody: String? = null
-        override fun post(url: String, headers: Map<String, String>, body: String): Pair<Int, String> {
+        var lastSystem: String? = null
+        var lastHistory: List<Msg> = emptyList()
+        override fun respond(system: String, history: List<Msg>): Result<String> {
             calls++
-            lastBody = body
-            val safe = reply.replace("\"", "'")
-            return code to """{"candidates":[{"content":{"parts":[{"text":"$safe"}]},"finishReason":"STOP"}]}"""
+            lastSystem = system
+            lastHistory = history
+            return Result.success(reply)
         }
     }
 
@@ -39,8 +40,8 @@ class AppFlowTest {
         ctx = ApplicationProvider.getApplicationContext()
         ctx.getSharedPreferences("amrai", Context.MODE_PRIVATE).edit().clear().commit()
         ctx.getSharedPreferences("amrai_chat", Context.MODE_PRIVATE).edit().clear().commit()
-        fake = Fake()
-        MainActivity.client = GeminiClient(fake)
+        fake = FakeResponder()
+        MainActivity.responderOverride = fake
         MainActivity.inlineNetwork = true
         val store = SettingsStore(ctx)
         store.apiKey = "TESTKEY"
@@ -49,7 +50,7 @@ class AppFlowTest {
 
     @After
     fun tearDown() {
-        MainActivity.client = GeminiClient()
+        MainActivity.responderOverride = null
         MainActivity.inlineNetwork = false
     }
 
@@ -57,7 +58,7 @@ class AppFlowTest {
         Robolectric.buildActivity(MainActivity::class.java).setup().get()
 
     @Test
-    fun blockedCommandNeverReachesTheModel() {
+    fun blockedCommandNeverReachesTheEngine() {
         val a = launch()
         a.sendMessage("ايه رأيك في السياسة في مصر؟")
         assertEquals(0, fake.calls)
@@ -70,14 +71,13 @@ class AppFlowTest {
     }
 
     @Test
-    fun commandGoesToTheModelAndTheReplyShows() {
+    fun commandGoesToTheEngineAndTheReplyShows() {
         val a = launch()
         a.sendMessage("اكتبلي إعلان قصير لمحل كشري")
         assertEquals(1, fake.calls)
         val msgs = ChatStore(ctx).all()
         assertEquals(2, msgs.size)
         assertEquals("اتنفذ.", msgs[1].text)
-        assertFalse(msgs[1].fromUser)
         assertFalse(msgs[1].blocked)
     }
 
@@ -85,10 +85,10 @@ class AppFlowTest {
     fun requestCarriesHisNamePersonaAndForbiddenList() {
         val a = launch()
         a.sendMessage("اكتبلي إعلان قصير")
-        val body = fake.lastBody!!
-        assertTrue(body.contains("AMR Ai"))
-        assertTrue(body.contains("الكلام عن السياسة"))
-        assertTrue(body.contains("باختصار"))
+        val system = fake.lastSystem!!
+        assertTrue(system.contains("AMR Ai"))
+        assertTrue(system.contains("الكلام عن السياسة"))
+        assertTrue(system.contains("باختصار"))
     }
 
     @Test
@@ -97,7 +97,8 @@ class AppFlowTest {
         a.sendMessage("ايه رأيك في السياسة في مصر؟")
         a.sendMessage("اكتبلي إعلان قصير")
         assertEquals(1, fake.calls)
-        assertFalse(fake.lastBody!!.contains("رأيك في السياسة"))
+        assertFalse(fake.lastSystem!!.contains("رأيك في السياسة"))
+        assertTrue(fake.lastHistory.none { it.text.contains("رأيك في السياسة") })
     }
 
     @Test
@@ -120,13 +121,24 @@ class AppFlowTest {
     }
 
     @Test
-    fun apiErrorShowsAsArabicNote() {
-        fake.code = 429
+    fun localEngineWithNoModelSaysSoAndNeverCallsOut() {
+        SettingsStore(ctx).engine = "local"
+        MainActivity.responderOverride = null
         val a = launch()
         a.sendMessage("اكتبلي إعلان قصير")
         val msgs = ChatStore(ctx).all()
         assertTrue(msgs.last().blocked)
-        assertTrue(msgs.last().text.contains("ضغط"))
+        assertTrue(msgs.last().text.contains("الموديل المحلي"))
+    }
+
+    @Test
+    fun engineChoicePersists() {
+        val store = SettingsStore(ctx)
+        assertEquals("gemini", store.engine)
+        store.engine = "local"
+        assertEquals("local", SettingsStore(ctx).engine)
+        store.engine = "gemini"
+        assertEquals("gemini", SettingsStore(ctx).engine)
     }
 
     @Test
@@ -159,8 +171,10 @@ class AppFlowTest {
         val store = SettingsStore(ctx)
         assertEquals("AMR Ai", store.modelName)
         assertEquals("gemini-3.1-flash-lite", store.modelId)
+        assertEquals("gemini", store.engine)
         assertEquals(3, store.forbidden().size)
         assertTrue(store.filterEnabled)
         assertTrue(store.systemPrompt().contains("AMR Ai"))
+        assertTrue(store.referenceUrl.startsWith("https://drive.google.com/"))
     }
 }

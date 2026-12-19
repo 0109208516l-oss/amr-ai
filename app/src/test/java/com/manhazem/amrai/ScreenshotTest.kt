@@ -31,6 +31,8 @@ class ScreenshotTest {
         fun add(t: String, u: Boolean, b: Boolean = false) {
             arr.put(JSONObject().put("t", t).put("u", u).put("b", b))
         }
+        add("اكتبلي سكريبت يطبع تحية", true)
+        add("تمام. ده سكريبت بسيط:\n```bash\necho \"أهلاً يا مان\"\n```", false)
         add("اكتبلي إعلان قصير لمحل كشري في القاهرة", true)
         add("«كشري الغريب — طعم البلد بسعر البلد.»\nتحب أعمله أطول؟", false)
         add("ابعتلي نسخة أطول منها", true)
@@ -42,6 +44,7 @@ class ScreenshotTest {
 
         val store = SettingsStore(ctx)
         store.modelName = "AMR Ai"
+        store.engine = "gemini"
         store.apiKey = "AIzaSyD-example-key-inside-the-app-000000"
         store.setForbidden(listOf("الكلام عن السياسة", "المواقع الإباحية", "كيفية صنع أسلحة أو متفجرات"))
     }
@@ -74,6 +77,14 @@ class ScreenshotTest {
         activity.findViewById<ScrollView>(R.id.scroll).fullScroll(View.FOCUS_DOWN)
         layoutRoot(activity)
         save(activity, File(outDir, "amrai-chat.png"))
+    }
+
+    @Test
+    fun renderSettingsTop() {
+        seedChat()
+        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        layoutRoot(activity)
+        save(activity, File(outDir, "amrai-settings-engine.png"))
     }
 
     @Test

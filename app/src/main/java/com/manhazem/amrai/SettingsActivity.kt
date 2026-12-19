@@ -9,7 +9,11 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
@@ -26,6 +30,17 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var listBox: LinearLayout
     private lateinit var newItem: EditText
     private lateinit var showKey: CheckBox
+    private lateinit var engineGroup: RadioGroup
+    private lateinit var engineGemini: RadioButton
+    private lateinit var engineLocal: RadioButton
+    private lateinit var localStatus: TextView
+    private lateinit var localProgress: ProgressBar
+    private lateinit var downloadBtn: Button
+    private lateinit var deleteBtn: Button
+    private lateinit var referenceStatus: TextView
+    private lateinit var referenceUrl: EditText
+    private lateinit var referenceUpdate: Button
+    private var downloading = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +56,17 @@ class SettingsActivity : AppCompatActivity() {
         listBox = findViewById(R.id.forbiddenList)
         newItem = findViewById(R.id.newItem)
         showKey = findViewById(R.id.showKey)
+        engineGroup = findViewById(R.id.engineGroup)
+        engineGemini = findViewById(R.id.engineGemini)
+        engineLocal = findViewById(R.id.engineLocal)
+        localStatus = findViewById(R.id.localStatus)
+        localProgress = findViewById(R.id.localProgress)
+        downloadBtn = findViewById(R.id.downloadModel)
+        deleteBtn = findViewById(R.id.deleteModel)
+        referenceStatus = findViewById(R.id.referenceStatus)
+        referenceUrl = findViewById(R.id.referenceUrl)
+        referenceUpdate = findViewById(R.id.referenceUpdate)
+        referenceUrl.setText(store.referenceUrl)
 
         nameInput.setText(store.modelName)
         personaInput.setText(store.persona)
@@ -76,7 +102,94 @@ class SettingsActivity : AppCompatActivity() {
                 // no browser, nothing to do
             }
         }
+        if (store.engine == "local") engineLocal.isChecked = true else engineGemini.isChecked = true
+        engineGroup.setOnCheckedChangeListener { _, checkedId ->
+            store.engine = if (checkedId == R.id.engineLocal) "local" else "gemini"
+        }
+        downloadBtn.setOnClickListener { startDownload() }
+        deleteBtn.setOnClickListener {
+            LocalModel(this).delete()
+            refreshLocal()
+        }
+        refreshLocal()
+        refreshReference()
+        referenceUpdate.setOnClickListener { updateReference() }
+        findViewById<Button>(R.id.referenceReset).setOnClickListener {
+            ReferenceStore(this).clearCache()
+            refreshReference()
+        }
         renderList()
+    }
+
+    private fun refreshReference() {
+        val ref = ReferenceStore(this)
+        val n = if (ref.hasCache()) ReferenceParser.parse(ref.cacheFile().readText(Charsets.UTF_8)).size else 0
+        referenceStatus.text = if (n > 0) {
+            "محفوظ على التليفون — $n قسم"
+        } else {
+            getString(R.string.reference_bundled)
+        }
+    }
+
+    private fun updateReference() {
+        store.referenceUrl = referenceUrl.text.toString()
+        referenceUpdate.isEnabled = false
+        referenceStatus.text = "بينزّل…"
+        Thread {
+            val result = ReferenceStore(this).refresh(store.referenceUrl)
+            runOnUiThread {
+                referenceUpdate.isEnabled = true
+                refreshReference()
+                Toast.makeText(
+                    this,
+                    if (result.isSuccess) "المرجع اتحدّث (${result.getOrNull()} قسم)" else (result.exceptionOrNull()?.message ?: "فشل"),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }.start()
+    }
+
+    private fun refreshLocal() {
+        val model = LocalModel(this)
+        if (downloading) return
+        if (model.isReady()) {
+            localStatus.text = getString(R.string.local_ready, model.sizeMb())
+            downloadBtn.visibility = android.view.View.GONE
+            deleteBtn.visibility = android.view.View.VISIBLE
+            localProgress.visibility = android.view.View.GONE
+        } else {
+            localStatus.text = getString(R.string.local_none)
+            downloadBtn.visibility = android.view.View.VISIBLE
+            deleteBtn.visibility = android.view.View.GONE
+        }
+    }
+
+    private fun startDownload() {
+        if (downloading) return
+        downloading = true
+        downloadBtn.isEnabled = false
+        localProgress.visibility = android.view.View.VISIBLE
+        localProgress.progress = 0
+        Thread {
+            val result = LocalModel(this).download { pct, _ ->
+                runOnUiThread {
+                    if (pct >= 0) {
+                        localProgress.progress = pct
+                        localStatus.text = getString(R.string.local_downloading, pct)
+                    }
+                }
+            }
+            runOnUiThread {
+                downloading = false
+                downloadBtn.isEnabled = true
+                refreshLocal()
+                Toast.makeText(
+                    this,
+                    if (result.isSuccess) "الموديل نزل وجاهز" else (result.exceptionOrNull()?.message ?: "النزيل فشل"),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }.start()
     }
 
     override fun onPause() {

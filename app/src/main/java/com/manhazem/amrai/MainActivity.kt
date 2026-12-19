@@ -1,5 +1,8 @@
 package com.manhazem.amrai
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -7,6 +10,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -18,9 +22,9 @@ import java.util.concurrent.Executors
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        /** Swapped out in tests so the chat flow can run without the network. */
+        /** Swapped out in tests so the chat flow can run without the network or a real model. */
         @Volatile
-        var client: GeminiClient = GeminiClient()
+        var responderOverride: Responder? = null
 
         /** Tests set this so the model call happens on the calling thread. */
         @Volatile
@@ -35,9 +39,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var sendBtn: ImageButton
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
+    private lateinit var statusView: TextView
     private val io = Executors.newSingleThreadExecutor()
     private val ui = Handler(Looper.getMainLooper())
     private var busy = false
+    private var localEngine: LocalEngine? = null
+    private val pendingRuns = HashSet<Int>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +57,7 @@ class MainActivity : AppCompatActivity() {
         sendBtn = findViewById(R.id.send)
         title = findViewById(R.id.title)
         subtitle = findViewById(R.id.subtitle)
+        statusView = findViewById(R.id.status)
 
         findViewById<ImageButton>(R.id.settings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -72,21 +80,143 @@ class MainActivity : AppCompatActivity() {
 
     private fun render() {
         title.text = store.modelName
-        subtitle.text = getString(R.string.header_subtitle)
+        subtitle.text = if (store.engine == "local") {
+            getString(R.string.engine_local)
+        } else {
+            getString(R.string.header_subtitle)
+        }
         box.removeAllViews()
         val all = chat.all()
         if (all.isEmpty()) {
             addBubble(getString(R.string.greeting).replace("{name}", store.modelName), false, false)
         } else {
-            for (m in all) addBubble(m.text, m.fromUser, m.blocked)
+            for (m in all) addBubble(m.text, m.fromUser, m.blocked, m.output)
         }
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
-    private fun addBubble(text: String, fromUser: Boolean, blocked: Boolean) {
+    private fun actionButton(label: String, accent: Boolean, onClick: () -> Unit): Button {
+        val btn = Button(this)
+        btn.text = label
+        btn.isAllCaps = false
+        btn.textSize = 12f
+        btn.setTextColor(getColor(if (accent) R.color.accent_ink else R.color.text_dim))
+        btn.setBackgroundResource(if (accent) R.drawable.bg_chip else R.drawable.bg_item)
+        val density = resources.displayMetrics.density
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            (40 * density).toInt()
+        )
+        lp.topMargin = (2 * density).toInt()
+        lp.marginStart = (6 * density).toInt()
+        btn.layoutParams = lp
+        btn.setPadding(22, 0, 22, 0)
+        btn.setOnClickListener { onClick() }
+        return btn
+    }
+
+    private fun addCodeActions(blocks: List<CodeBlock>) {
+        val names = FileNames.forAnswer(blocks)
+        val single = blocks.size == 1
+
+        blocks.forEachIndexed { index, block ->
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.RIGHT
+            row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            if (block.runner != null) {
+                row.addView(actionButton(getString(R.string.run_code), true) { runInTermux(block) })
+            } else if (single) {
+                row.addView(
+                    actionButton(getString(R.string.cannot_run, block.lang.ifBlank { "؟" }), false) {}
+                )
+            }
+            row.addView(actionButton(getString(R.string.copy_code), false) { copyCode(block.code) })
+            if (single) {
+                row.addView(actionButton(getString(R.string.save_file) + " " + names[index], false) {
+                    saveBlock(names[index], block.code)
+                })
+            }
+            box.addView(row)
+        }
+
+        // One answer always ends in exactly one file: the file itself, or one zip holding all of it.
+        if (!single) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.RIGHT
+            row.addView(actionButton(getString(R.string.save_project), true) { saveProject(blocks, names) })
+            box.addView(row)
+        }
+    }
+
+    private fun copyCode(code: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("AMR Ai", code))
+        toast(getString(R.string.copied))
+    }
+
+    private fun saveBlock(name: String, code: String) {
+        val result = FileSaver(this).saveText(name, code)
+        result.fold(
+            onSuccess = { chat.add(Msg(getString(R.string.saved_ok, name), false, false, true)); render() },
+            onFailure = { toast(getString(R.string.save_failed, it.message ?: "")) }
+        )
+    }
+
+    private fun saveProject(blocks: List<CodeBlock>, names: List<String>) {
+        val files = blocks.mapIndexed { i, b -> names[i] to b.code }
+        val result = FileSaver(this).saveZip("amr-ai-project.zip", files)
+        result.fold(
+            onSuccess = {
+                chat.add(
+                    Msg(getString(R.string.saved_ok, "amr-ai-project.zip (" + names.joinToString(", ") + ")"), false, false, true)
+                )
+                render()
+            },
+            onFailure = { toast(getString(R.string.save_failed, it.message ?: "")) }
+        )
+    }
+
+    private fun toast(text: String) {
+        android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private fun runInTermux(block: CodeBlock) {
+        val runner = TermuxRunner(this)
+        if (!runner.isInstalled()) {
+            chat.add(Msg(runner.missingTermuxMessage(), false, false, true))
+            render()
+            return
+        }
+        val id = ((System.currentTimeMillis() / 1000) % 100000).toInt()
+        pendingRuns.add(id)
+        runner.run(id, block) { output ->
+            ui.post {
+                if (pendingRuns.remove(id)) {
+                    val text = when {
+                        output == null -> runner.notEnabledMessage()
+                        output.exitCode == 0 && output.stderr.isBlank() -> output.stdout.ifBlank { "(خلص من غير مخرجات)" }
+                        else -> output.stdout.trim() + (if (output.stderr.isBlank()) "" else "\n" + output.stderr.trim())
+                    }
+                    chat.add(Msg(getString(R.string.run_output) + "\n" + text, false, false, true))
+                    render()
+                }
+            }
+        }
+        ui.postDelayed({
+            if (pendingRuns.remove(id)) {
+                TermuxResults.unregister(id)
+                chat.add(Msg(getString(R.string.run_output) + "\n" + runner.notEnabledMessage(), false, false, true))
+                render()
+            }
+        }, 20000)
+    }
+
+    private fun addBubble(text: String, fromUser: Boolean, blocked: Boolean, output: Boolean = false) {
         val row = layoutInflater.inflate(R.layout.item_message, box, false) as LinearLayout
         val bubble = row.findViewById<TextView>(R.id.bubble)
-        bubble.text = text
+        bubble.text = ChatMarkdown.render(text)
         bubble.textDirection = View.TEXT_DIRECTION_RTL
         bubble.gravity = Gravity.START
         when {
@@ -103,8 +233,19 @@ class MainActivity : AppCompatActivity() {
                 bubble.setTextColor(getColor(R.color.text))
             }
         }
+        if (output) {
+            bubble.setBackgroundResource(R.drawable.bg_bubble_model)
+            bubble.setTextColor(getColor(R.color.text_dim))
+            bubble.typeface = android.graphics.Typeface.MONOSPACE
+            bubble.textSize = 12.5f
+        }
         row.gravity = if (fromUser) Gravity.LEFT else Gravity.RIGHT
         box.addView(row)
+
+        if (!fromUser && !blocked && !output) {
+            val blocks = CodeBlocks.extract(text)
+            if (blocks.isNotEmpty()) addCodeActions(blocks)
+        }
     }
 
     /** Exposed so a render/test can push the screen without the network. */
@@ -124,9 +265,14 @@ class MainActivity : AppCompatActivity() {
         chat.add(Msg(text, true))
         render()
 
-        val key = store.apiKey
-        if (key.isBlank()) {
+        val local = store.engine == "local"
+        if (!local && store.apiKey.isBlank()) {
             chat.add(Msg(getString(R.string.no_key), false, true))
+            render()
+            return
+        }
+        if (local && responderOverride == null && !LocalModel(this).isReady()) {
+            chat.add(Msg(getString(R.string.local_not_ready), false, true))
             render()
             return
         }
@@ -134,16 +280,61 @@ class MainActivity : AppCompatActivity() {
         busy = true
         sendBtn.isEnabled = false
         val history = chat.all().filter { !it.blocked }
-        val system = store.systemPrompt()
-        val modelId = store.modelId
+        val base = store.systemPrompt()
+        val refUrl = store.referenceUrl
+        val responder = responder()
+        val work = {
+            val sections = try {
+                ReferenceStore(this).sectionsFor(text, refUrl)
+            } catch (e: Exception) {
+                emptyList()
+            }
+            val first = responder.respond(PromptBuilder.build(base, text, sections, local), history)
+            first.mapCatching { answer ->
+                val loop = CodeFixLoop(responder, TermuxRunner(this), local)
+                val outcome = loop.run(answer) { s -> ui.post { showStatus(s) } }
+                ui.post { showStatus(null) }
+                if (outcome.note != null) {
+                    outcome.answer + "\n\n— " + outcome.note
+                } else {
+                    val (reviewed, note) = CodeReviewer.review(responder, answer, local)
+                    if (note != null) reviewed + "\n\n— " + note else reviewed
+                }
+            }
+        }
         if (inlineNetwork) {
-            deliver(client.send(key, modelId, system, history))
+            deliver(work())
         } else {
             io.execute {
-                val result = client.send(key, modelId, system, history)
+                val result = work()
                 ui.post { deliver(result) }
             }
         }
+    }
+
+    private fun showStatus(text: String?) {
+        if (text == null) {
+            statusView.visibility = View.GONE
+            statusView.text = ""
+        } else {
+            statusView.visibility = View.VISIBLE
+            statusView.text = text
+        }
+    }
+
+    private fun responder(): Responder {
+        responderOverride?.let { return it }
+        return if (store.engine == "local") {
+            localEngine ?: LocalEngine(this).also { localEngine = it }
+        } else {
+            GeminiResponder(store.apiKey, store.modelId)
+        }
+    }
+
+    override fun onDestroy() {
+        localEngine?.close()
+        localEngine = null
+        super.onDestroy()
     }
 
     private fun deliver(result: Result<String>) {

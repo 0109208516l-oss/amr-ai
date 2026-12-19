@@ -13,6 +13,25 @@
 
     <string name="settings_title">الإعدادات</string>
     <string name="back">رجوع</string>
+    <string name="run_code">شغّل في Termux</string>
+    <string name="copy_code">انسخ</string>
+    <string name="save_file">احفظ</string>
+    <string name="save_project">احفظ المشروع كله (zip واحد)</string>
+    <string name="copied">اتنسخ</string>
+    <string name="saved_ok">اتحفظ في Downloads/AMR Ai: %1$s</string>
+    <string name="save_failed">مش قادر أحفظ: %1$s</string>
+    <string name="cannot_run">مش هقدر أشغّل لغة «%1$s» — بشتغل bash و python3 بس.</string>
+    <string name="run_output">نتيجة التنفيذ:</string>
+    <string name="engine_card">المخ</string>
+    <string name="engine_gemini">Gemini (على النت)</string>
+    <string name="engine_local">محلي (على التليفون، من غير نت)</string>
+    <string name="local_none">الموديل مش منزّل</string>
+    <string name="local_ready">الموديل جاهز — %1$d ميجا على التليفون، شغّال من غير نت</string>
+    <string name="local_download">نزّل الموديل (~555 ميجا)</string>
+    <string name="local_downloading">بينزل… %1$d%%</string>
+    <string name="local_delete">امسح الموديل</string>
+    <string name="local_hint">المحلي بيشتغل من غير نت خالص، ومحدش فوقه. بس دماغه أصغر من Gemini، فالردود أقصر وأبسط وممكن تغلط أكتر.</string>
+    <string name="local_not_ready">الموديل المحلي مش منزّل. نزّله من الإعدادات الأول.</string>
     <string name="card_model">الموديل</string>
     <string name="label_name">اسم الموديل</string>
     <string name="hint_name">AMR Ai</string>
@@ -40,6 +59,12 @@
     <string name="hint_model_id">gemini-3.1-flash-lite</string>
     <string name="card_about">عن التطبيق</string>
     <string name="about_open_source">الكود مفتوح المصدر بالكامل — تقدر تقراه أو تعدّله:</string>
+    <string name="reference_card">مرجع البرمجة</string>
+    <string name="reference_bundled">بيتنزّل من النت أول مرة تحتاجه، وبعدها محفوظ على التليفون.</string>
+    <string name="reference_link_label">لينك ملف أحدث (اختياري)</string>
+    <string name="reference_link_hint">https://drive.google.com/…</string>
+    <string name="reference_update">حدّث المرجع</string>
+    <string name="reference_reset">امسح النسخة المحفوظة</string>
     <string name="repo_url" translatable="false">github.com/0109208516l-oss/amr-ai</string>
-    <string name="about_version">الإصدار 1.0 — مكتوب Kotlin، ومفيش أي حاجة مخفية فيه.</string>
+    <string name="about_version">الإصدار 1.2 — مكتوب Kotlin، ومفيش أي حاجة مخفية فيه.</string>
 </resources>
