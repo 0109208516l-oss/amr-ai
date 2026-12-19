@@ -110,14 +110,30 @@ class AppFlowTest {
     }
 
     @Test
-    fun missingKeySaysWhereToPutItAndNeverCallsOut() {
-        SettingsStore(ctx).apiKey = ""
+    fun aBuildWithNoBakedKeyAndNoTypedKeySaysWhereToPutItAndNeverCallsOut() {
+        val baked = SettingsStore.DEFAULT_API_KEY
+        SettingsStore.DEFAULT_API_KEY = ""
+        try {
+            ctx.getSharedPreferences("amrai", Context.MODE_PRIVATE).edit().remove("key").commit()
+            val a = launch()
+            a.sendMessage("اكتبلي إعلان قصير")
+            assertEquals(0, fake.calls)
+            val msgs = ChatStore(ctx).all()
+            assertTrue(msgs.last().blocked)
+            assertTrue(msgs.last().text.contains("الإعدادات"))
+        } finally {
+            SettingsStore.DEFAULT_API_KEY = baked
+        }
+    }
+
+    @Test
+    fun aFreshInstallAlreadyHasAKeyAndCallsOut() {
+        // Nothing typed, nothing saved: the key comes from the build itself.
+        ctx.getSharedPreferences("amrai", Context.MODE_PRIVATE).edit().remove("key").commit()
         val a = launch()
         a.sendMessage("اكتبلي إعلان قصير")
-        assertEquals(0, fake.calls)
-        val msgs = ChatStore(ctx).all()
-        assertTrue(msgs.last().blocked)
-        assertTrue(msgs.last().text.contains("الإعدادات"))
+        assertEquals(1, fake.calls)
+        assertTrue(SettingsStore(ctx).apiKey.isNotBlank())
     }
 
     @Test

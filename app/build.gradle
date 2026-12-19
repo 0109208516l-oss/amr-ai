@@ -3,6 +3,12 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+def geminiKey = ""
+def keyFile = file("../gemini_key.txt")
+if (keyFile.exists()) {
+    geminiKey = keyFile.text.trim()
+}
+
 android {
     namespace 'com.manhazem.amrai'
     compileSdk 34
@@ -11,8 +17,9 @@ android {
         applicationId "com.manhazem.amrai"
         minSdk 26
         targetSdk 34
-        versionCode 4
-        versionName "1.3"
+        versionCode 5
+        versionName "1.4"
+        buildConfigField "String", "GEMINI_KEY", "\"${geminiKey}\""
         ndk {
             // his phone is arm64; shipping every ABI would add ~100 MB for nothing
             abiFilters 'arm64-v8a'
@@ -38,6 +45,10 @@ android {
         }
     }
 
+    buildFeatures {
+        buildConfig true
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -50,6 +61,8 @@ android {
             includeAndroidResources = true
             all {
                 maxHeapSize = "1200m"
+                // live tests that pull the real model only run when asked for by name
+                systemProperty 'model.download.test', System.getProperty('model.download.test', 'false')
             }
         }
     }

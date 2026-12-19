@@ -7,6 +7,12 @@ class SettingsStore(context: Context) {
 
     companion object {
         const val DEFAULT_NAME = "AMR Ai"
+
+        /**
+         * Baked in at build time from the key file, so a fresh install just works with no setup.
+         * A test may blank it to imitate a build that shipped without a key.
+         */
+        var DEFAULT_API_KEY: String = BuildConfig.GEMINI_KEY
         const val DEFAULT_MODEL = "gemini-3.1-flash-lite"
         const val DEFAULT_PERSONA =
             "اسمك AMR Ai. بترد بالعربي المصري البسيط وباختصار. " +
@@ -36,7 +42,7 @@ class SettingsStore(context: Context) {
         }
 
     var apiKey: String
-        get() = prefs.getString("key", "") ?: ""
+        get() = prefs.getString("key", "")?.takeIf { it.isNotBlank() } ?: DEFAULT_API_KEY
         set(value) {
             prefs.edit().putString("key", value.trim()).apply()
         }
