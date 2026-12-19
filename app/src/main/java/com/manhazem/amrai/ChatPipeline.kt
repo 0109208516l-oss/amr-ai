@@ -8,32 +8,72 @@ import android.content.Context
  */
 class ChatPipeline(private val context: Context) {
 
-    data class Result(val text: String, val ok: Boolean)
+    data class Result(val text: String, val ok: Boolean, val links: List<Link> = emptyList())
 
-    fun answer(request: String, responder: Responder, local: Boolean, status: (String) -> Unit = {}): Result {
+    /**
+     * [search] is swappable so tests can watch what the pipeline does without the network.
+     * Nothing reaches GitHub before the forbidden list has had its say.
+     */
+    fun answer(
+        request: String,
+        responder: Responder,
+        local: Boolean,
+        search: CodeSearch? = null,
+        status: (String) -> Unit = {}
+    ): Result {
         val store = SettingsStore(context)
+
+        val blocked = if (store.filterEnabled) ForbiddenFilter.match(request, store.forbidden()) else null
+        if (blocked != null) {
+            return Result(context.getString(R.string.blocked_note).replace("{item}", blocked), false)
+        }
+
         val sections = try {
             ReferenceStore(context).sectionsFor(request, store.referenceUrl)
         } catch (e: Exception) {
             emptyList()
         }
-        val system = PromptBuilder.build(store.systemPrompt(), request, sections, local)
+
+        var hits: List<GhHit> = emptyList()
+        var note: String? = null
+        if (GitHubSearch.shouldSearch(request)) {
+            try {
+                val found = (search ?: GitHubSearch(store.githubToken)).search(request)
+                hits = found.hits
+                note = found.note
+            } catch (e: Exception) {
+                note = null
+            }
+        }
+
+        val system = PromptBuilder.build(store.systemPrompt(), request, sections, local, hits)
         val history = ChatStore(context).all().filter { !it.blocked }
+        val links = linkList(hits)
 
         val first = responder.respond(system, history)
         if (first.isFailure) {
-            return Result(first.exceptionOrNull()?.message ?: "حصلت مشكلة.", false)
+            return Result(first.exceptionOrNull()?.message ?: "حصلت مشكلة.", false, links)
         }
         val answer = first.getOrNull().orEmpty()
 
         val loop = CodeFixLoop(responder, TermuxRunner(context), local)
         val outcome = loop.run(answer, status)
-        if (outcome.note != null) {
-            return Result(outcome.answer + "\n\n— " + outcome.note, true)
+        val body = if (outcome.note != null) outcome.answer + "\n\n— " + outcome.note else run {
+            val (reviewed, rnote) = CodeReviewer.review(responder, answer, local)
+            if (rnote != null) reviewed + "\n\n— " + rnote else reviewed
         }
-        val (reviewed, note) = CodeReviewer.review(responder, answer, local)
-        val text = if (note != null) reviewed + "\n\n— " + note else reviewed
-        return Result(text, true)
+        return Result(if (note != null) body + "\n\n— " + note else body, true, links)
+    }
+
+    companion object {
+        /** The sources under the answer: one per place, at most five, readable labels. */
+        fun linkList(hits: List<GhHit>): List<Link> =
+            hits.distinctBy { it.url }
+                .take(5)
+                .map { Link(it.kind + ": " + shortTitle(it.title), it.url) }
+
+        private fun shortTitle(title: String): String =
+            if (title.length <= 48) title else title.take(45).trimEnd() + "…"
     }
 }
 

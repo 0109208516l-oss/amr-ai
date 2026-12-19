@@ -87,24 +87,39 @@ class ReferenceStore(private val context: Context) {
     }
 }
 
-/** Puts the persona, his rules and a small slice of the programming reference into one prompt. */
+/**
+ * Puts the persona, his rules, a small slice of the programming reference and the few GitHub facts
+ * that belong to the question into one prompt.
+ */
 object PromptBuilder {
 
-    fun build(base: String, question: String, sections: List<RefSection>, local: Boolean): String {
-        if (!ReferenceRetriever.looksLikeProgramming(question)) return base
-        val maxSections = if (local) {
-            ReferenceRetriever.Budget.LOCAL_SECTIONS
-        } else {
-            ReferenceRetriever.Budget.GEMINI_SECTIONS
+    fun build(
+        base: String,
+        question: String,
+        sections: List<RefSection>,
+        local: Boolean,
+        hits: List<GhHit> = emptyList()
+    ): String {
+        val sb = StringBuilder(base)
+        if (ReferenceRetriever.looksLikeProgramming(question)) {
+            val maxSections = if (local) {
+                ReferenceRetriever.Budget.LOCAL_SECTIONS
+            } else {
+                ReferenceRetriever.Budget.GEMINI_SECTIONS
+            }
+            val maxChars = if (local) {
+                ReferenceRetriever.Budget.LOCAL_CHARS
+            } else {
+                ReferenceRetriever.Budget.GEMINI_CHARS
+            }
+            val picked = ReferenceRetriever.pick(sections, question, maxSections, maxChars)
+            if (picked.isNotEmpty()) {
+                sb.append("\n\nمرجع برمجة — استخدمه في إجابتك، ولو السؤال مش موجود فيه قول إنك مش متأكد:\n")
+                sb.append(ReferenceRetriever.render(picked))
+            }
         }
-        val maxChars = if (local) {
-            ReferenceRetriever.Budget.LOCAL_CHARS
-        } else {
-            ReferenceRetriever.Budget.GEMINI_CHARS
-        }
-        val picked = ReferenceRetriever.pick(sections, question, maxSections, maxChars)
-        if (picked.isEmpty()) return base
-        return base + "\n\nمرجع برمجة — استخدمه في إجابتك، ولو السؤال مش موجود فيه قول إنك مش متأكد:\n" +
-            ReferenceRetriever.render(picked)
+        val facts = GitHubSearch.facts(hits, local)
+        if (facts.isNotEmpty()) sb.append("\n\n").append(facts)
+        return sb.toString()
     }
 }

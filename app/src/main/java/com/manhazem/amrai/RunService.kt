@@ -85,7 +85,7 @@ class RunService : Service() {
                 notify(build(s, true))
             }
             if (result.ok) {
-                ChatStore(this).add(Msg(result.text, false))
+                ChatStore(this).add(Msg(result.text, false, false, false, result.links))
                 done("خلص — الرد مستنيك في المحادثة.")
                 return
             }

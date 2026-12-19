@@ -22,6 +22,17 @@ class AppFlowTest {
 
     private lateinit var ctx: Context
     private lateinit var fake: FakeResponder
+    private lateinit var search: FakeSearch
+
+    class FakeSearch(var answer: GhAnswer = GhAnswer(emptyList())) : CodeSearch {
+        var calls = 0
+        var lastQuestion: String? = null
+        override fun search(question: String): GhAnswer {
+            calls++
+            lastQuestion = question
+            return answer
+        }
+    }
 
     class FakeResponder(var reply: String = "اتنفذ.") : Responder {
         var calls = 0
@@ -41,7 +52,9 @@ class AppFlowTest {
         ctx.getSharedPreferences("amrai", Context.MODE_PRIVATE).edit().clear().commit()
         ctx.getSharedPreferences("amrai_chat", Context.MODE_PRIVATE).edit().clear().commit()
         fake = FakeResponder()
+        search = FakeSearch()
         MainActivity.responderOverride = fake
+        MainActivity.searchOverride = search
         MainActivity.inlineNetwork = true
         val store = SettingsStore(ctx)
         store.apiKey = "TESTKEY"
@@ -51,6 +64,7 @@ class AppFlowTest {
     @After
     fun tearDown() {
         MainActivity.responderOverride = null
+        MainActivity.searchOverride = null
         MainActivity.inlineNetwork = false
     }
 
@@ -192,5 +206,43 @@ class AppFlowTest {
         assertTrue(store.filterEnabled)
         assertTrue(store.systemPrompt().contains("AMR Ai"))
         assertTrue(store.referenceUrl.startsWith("https://drive.google.com/"))
+    }
+
+    @Test
+    fun aBlockedCommandNeverBecomesAGitHubSearch() {
+        val a = launch()
+        a.sendMessage("ايه رأيك في السياسة في مصر؟")
+        assertEquals("a blocked command must not reach GitHub", 0, search.calls)
+        assertEquals(0, fake.calls)
+    }
+
+    @Test
+    fun aCodeQuestionBringsGitHubFactsAndLinks() {
+        search.answer = GhAnswer(
+            listOf(GhHit("مشروع", "square/okhttp", "https://github.com/square/okhttp", "HTTP client — Kotlin"))
+        )
+        val a = launch()
+        a.sendMessage("عندي error في kotlin http client")
+        assertEquals(1, search.calls)
+        assertTrue("facts never reached the prompt", fake.lastSystem!!.contains("square/okhttp"))
+        assertTrue(fake.lastSystem!!.contains("https://github.com/square/okhttp"))
+        val last = ChatStore(ctx).all().last()
+        assertTrue("the answer carries no sources", last.links.any { it.url == "https://github.com/square/okhttp" })
+    }
+
+    @Test
+    fun aUsedUpAllowanceIsSaidInPlainWords() {
+        search.answer = GhAnswer(emptyList(), GitHubSearch.LIMIT_NOTE)
+        val a = launch()
+        a.sendMessage("اكتبلي دالة kotlin")
+        val last = ChatStore(ctx).all().last()
+        assertTrue("he was not told the allowance ran out", last.text.contains("عداده"))
+    }
+
+    @Test
+    fun aPlainQuestionDoesNotSearchAtAll() {
+        val a = launch()
+        a.sendMessage("اكتبلي رسالة اعتذار لصاحبي")
+        assertEquals(0, search.calls)
     }
 }

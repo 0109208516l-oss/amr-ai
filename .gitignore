@@ -2,6 +2,7 @@
 build/
 local.properties
 gemini_key.txt
+github_token.txt
 *.iml
 .idea/
 probe_models*.py

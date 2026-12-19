@@ -32,6 +32,17 @@
     <string name="local_delete">امسح الموديل</string>
     <string name="local_hint">المحلي بيشتغل من غير نت خالص، ومحدش فوقه. بس دماغه أصغر من Gemini، فالردود أقصر وأبسط وممكن تغلط أكتر.</string>
     <string name="local_not_ready">الموديل المحلي مش منزّل. نزّله من الإعدادات الأول.</string>
+    <string name="card_accounts">الحسابات</string>
+    <string name="accounts_hint">أي حساب تحطه هنا بيوسّع اللي أقدر أوصله. مش لازم تحط حاجة — من غيرها بشتغل عادي.</string>
+    <string name="label_github">مفتاح GitHub (اختياري)</string>
+    <string name="github_state_anon">من غير مفتاح: بحث عام في المشاريع والمناقشات، بحد صغير.</string>
+    <string name="github_state_token">مفتاحك متسجل — البحث في الكود نفسه وبحد أعلى.</string>
+    <string name="github_own_token_note">المفتاح اللي تكتبه هنا بيفضل على تليفونك ومش جوّه ملف التطبيق — فأي صلاحيات تديهاله مش بتنزل مع التطبيق ولا مع حد ينزّله.</string>
+    <string name="github_state_baked">شغال بالمفتاح المدمج — بحث في الكود وبحد أعلى. لو حطيت مفتاحك هو اللي يشتغل.</string>
+    <string name="hint_github">ghp_… أو github_pat_…</string>
+    <string name="hint_github_what">من غير مفتاح: بحث في المشاريع والمناقشات بحد عام. بالمفتاح: بحث في الكود نفسه وحد أعلى.</string>
+    <string name="sources_head">المصادر:</string>
+    <string name="no_browser">مفيش متصفح يفتح اللينك.</string>
     <string name="card_model">الموديل</string>
     <string name="label_name">اسم الموديل</string>
     <string name="hint_name">AMR Ai</string>
@@ -66,5 +77,5 @@
     <string name="reference_update">حدّث المرجع</string>
     <string name="reference_reset">امسح النسخة المحفوظة</string>
     <string name="repo_url" translatable="false">github.com/0109208516l-oss/amr-ai</string>
-    <string name="about_version">الإصدار 1.4 — مكتوب Kotlin، ومفيش أي حاجة مخفية فيه.</string>
+    <string name="about_version">الإصدار 1.5 — مكتوب Kotlin، ومفيش أي حاجة مخفية فيه.</string>
 </resources>

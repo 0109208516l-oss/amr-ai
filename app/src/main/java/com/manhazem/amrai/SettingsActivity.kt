@@ -37,6 +37,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var localProgress: ProgressBar
     private lateinit var downloadBtn: Button
     private lateinit var deleteBtn: Button
+    private lateinit var githubTokenInput: EditText
+    private lateinit var githubStatus: TextView
     private lateinit var referenceStatus: TextView
     private lateinit var referenceUrl: EditText
     private lateinit var referenceUpdate: Button
@@ -63,6 +65,8 @@ class SettingsActivity : AppCompatActivity() {
         localProgress = findViewById(R.id.localProgress)
         downloadBtn = findViewById(R.id.downloadModel)
         deleteBtn = findViewById(R.id.deleteModel)
+        githubTokenInput = findViewById(R.id.githubTokenInput)
+        githubStatus = findViewById(R.id.githubStatus)
         referenceStatus = findViewById(R.id.referenceStatus)
         referenceUrl = findViewById(R.id.referenceUrl)
         referenceUpdate = findViewById(R.id.referenceUpdate)
@@ -72,6 +76,19 @@ class SettingsActivity : AppCompatActivity() {
         personaInput.setText(store.persona)
         keyInput.setText(store.apiKey)
         modelInput.setText(store.modelId)
+        // Empty means "the built-in key is doing the work"; the field is only for his own key.
+        githubTokenInput.setText(if (store.githubTokenIsHis) store.githubToken else "")
+        showGitHubState()
+        // Saved as he types, so the next message already searches with the token - no restart.
+        githubTokenInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) {
+                store.githubToken = e?.toString().orEmpty()
+                showGitHubState()
+            }
+
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
         filterSwitch.isChecked = store.filterEnabled
         filterLabel.text = getString(if (store.filterEnabled) R.string.filter_on else R.string.filter_off)
 
@@ -197,11 +214,22 @@ class SettingsActivity : AppCompatActivity() {
         super.onPause()
     }
 
+    private fun showGitHubState() {
+        githubStatus.setText(
+            when {
+                store.githubTokenIsHis -> R.string.github_state_token
+                store.githubToken.isNotBlank() -> R.string.github_state_baked
+                else -> R.string.github_state_anon
+            }
+        )
+    }
+
     private fun save() {
         store.modelName = nameInput.text.toString()
         store.persona = personaInput.text.toString()
         store.apiKey = keyInput.text.toString()
         store.modelId = modelInput.text.toString()
+        store.githubToken = githubTokenInput.text.toString()
     }
 
     private fun renderList() {

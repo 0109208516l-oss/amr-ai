@@ -29,7 +29,14 @@ class MainActivity : AppCompatActivity() {
         /** Tests set this so the model call happens on the calling thread. */
         @Volatile
         var inlineNetwork: Boolean = false
+
+        /** Swapped out in tests so a GitHub search never leaves the machine. */
+        @Volatile
+        var searchOverride: CodeSearch? = null
     }
+
+    /** What the pipeline hands back: the words, and where they came from. */
+    data class Answer(val text: String, val links: List<Link>)
 
     private lateinit var store: SettingsStore
     private lateinit var chat: ChatStore
@@ -123,7 +130,7 @@ class MainActivity : AppCompatActivity() {
         if (all.isEmpty()) {
             addBubble(getString(R.string.greeting).replace("{name}", store.modelName), false, false)
         } else {
-            for (m in all) addBubble(m.text, m.fromUser, m.blocked, m.output)
+            for (m in all) addBubble(m.text, m.fromUser, m.blocked, m.output, m.links)
         }
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
@@ -246,7 +253,13 @@ class MainActivity : AppCompatActivity() {
         }, 20000)
     }
 
-    private fun addBubble(text: String, fromUser: Boolean, blocked: Boolean, output: Boolean = false) {
+    private fun addBubble(
+        text: String,
+        fromUser: Boolean,
+        blocked: Boolean,
+        output: Boolean = false,
+        links: List<Link> = emptyList()
+    ) {
         val row = layoutInflater.inflate(R.layout.item_message, box, false) as LinearLayout
         val bubble = row.findViewById<TextView>(R.id.bubble)
         bubble.text = ChatMarkdown.render(text)
@@ -278,6 +291,37 @@ class MainActivity : AppCompatActivity() {
         if (!fromUser && !blocked && !output) {
             val blocks = CodeBlocks.extract(text)
             if (blocks.isNotEmpty()) addCodeActions(blocks)
+        }
+        if (!fromUser && !blocked && links.isNotEmpty()) addSources(links)
+    }
+
+    /** The places the answer came from, as buttons that open in the browser. */
+    private fun addSources(links: List<Link>) {
+        val column = LinearLayout(this)
+        column.orientation = LinearLayout.VERTICAL
+        column.gravity = Gravity.RIGHT
+        val density = resources.displayMetrics.density
+        val head = TextView(this)
+        head.text = getString(R.string.sources_head)
+        head.textSize = 11f
+        head.setTextColor(getColor(R.color.text_dim))
+        head.setPadding(0, (6 * density).toInt(), 0, 0)
+        column.addView(head)
+        for (l in links) {
+            val chip = actionButton(l.label, false) { openUrl(l.url) }
+            chip.maxLines = 1
+            chip.ellipsize = android.text.TextUtils.TruncateAt.END
+            chip.maxWidth = (300 * density).toInt()
+            column.addView(chip)
+        }
+        box.addView(column)
+    }
+
+    private fun openUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        } catch (e: Exception) {
+            toast(getString(R.string.no_browser))
         }
     }
 
@@ -316,23 +360,37 @@ class MainActivity : AppCompatActivity() {
         val base = store.systemPrompt()
         val refUrl = store.referenceUrl
         val responder = responder()
+        val search = searchOverride ?: GitHubSearch(store.githubToken)
         val work = {
             val sections = try {
                 ReferenceStore(this).sectionsFor(text, refUrl)
             } catch (e: Exception) {
                 emptyList()
             }
-            val first = responder.respond(PromptBuilder.build(base, text, sections, local), history)
+            var hits: List<GhHit> = emptyList()
+            var searchNote: String? = null
+            if (GitHubSearch.shouldSearch(text)) {
+                try {
+                    val found = search.search(text)
+                    hits = found.hits
+                    searchNote = found.note
+                } catch (e: Exception) {
+                    searchNote = null
+                }
+            }
+            val links = ChatPipeline.linkList(hits)
+            val first = responder.respond(PromptBuilder.build(base, text, sections, local, hits), history)
             first.mapCatching { answer ->
                 val loop = CodeFixLoop(responder, TermuxRunner(this), local)
                 val outcome = loop.run(answer) { s -> ui.post { showStatus(s) } }
                 ui.post { showStatus(null) }
-                if (outcome.note != null) {
+                val body = if (outcome.note != null) {
                     outcome.answer + "\n\n— " + outcome.note
                 } else {
                     val (reviewed, note) = CodeReviewer.review(responder, answer, local)
                     if (note != null) reviewed + "\n\n— " + note else reviewed
                 }
+                Answer(if (searchNote != null) body + "\n\n— " + searchNote else body, links)
             }
         }
         if (responderOverride != null || inlineNetwork) {
@@ -377,11 +435,11 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun deliver(result: Result<String>) {
+    private fun deliver(result: Result<Answer>) {
         busy = false
         sendBtn.isEnabled = true
         result.fold(
-            onSuccess = { chat.add(Msg(it, false)) },
+            onSuccess = { chat.add(Msg(it.text, false, false, false, it.links)) },
             onFailure = { chat.add(Msg(it.message ?: getString(R.string.err_generic), false, true)) }
         )
         render()

@@ -13,6 +13,9 @@ class SettingsStore(context: Context) {
          * A test may blank it to imitate a build that shipped without a key.
          */
         var DEFAULT_API_KEY: String = BuildConfig.GEMINI_KEY
+
+        /** Read-only, baked in at build time, so the search works from the first launch. */
+        var DEFAULT_GITHUB_TOKEN: String = BuildConfig.GITHUB_TOKEN
         const val DEFAULT_MODEL = "gemini-3.1-flash-lite"
         const val DEFAULT_PERSONA =
             "اسمك AMR Ai. بترد بالعربي المصري البسيط وباختصار. " +
@@ -46,6 +49,17 @@ class SettingsStore(context: Context) {
         set(value) {
             prefs.edit().putString("key", value.trim()).apply()
         }
+
+    /** His own key wins; empty means the built-in read-only one is used. */
+    var githubToken: String
+        get() = prefs.getString("ghtoken", "")?.takeIf { it.isNotBlank() } ?: DEFAULT_GITHUB_TOKEN
+        set(value) {
+            prefs.edit().putString("ghtoken", value.trim()).apply()
+        }
+
+    /** True when the key in use is the one he typed, not the one that came inside the build. */
+    val githubTokenIsHis: Boolean
+        get() = (prefs.getString("ghtoken", "") ?: "").isNotBlank()
 
     var modelId: String
         get() = prefs.getString("model", DEFAULT_MODEL)?.ifBlank { DEFAULT_MODEL } ?: DEFAULT_MODEL

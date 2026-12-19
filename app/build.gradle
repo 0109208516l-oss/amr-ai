@@ -9,6 +9,12 @@ if (keyFile.exists()) {
     geminiKey = keyFile.text.trim()
 }
 
+def githubToken = ""
+def githubFile = file("../github_token.txt")
+if (githubFile.exists()) {
+    githubToken = githubFile.text.trim()
+}
+
 android {
     namespace 'com.manhazem.amrai'
     compileSdk 34
@@ -17,9 +23,10 @@ android {
         applicationId "com.manhazem.amrai"
         minSdk 26
         targetSdk 34
-        versionCode 5
-        versionName "1.4"
+        versionCode 6
+        versionName "1.5"
         buildConfigField "String", "GEMINI_KEY", "\"${geminiKey}\""
+        buildConfigField "String", "GITHUB_TOKEN", "\"${githubToken}\""
         ndk {
             // his phone is arm64; shipping every ABI would add ~100 MB for nothing
             abiFilters 'arm64-v8a'
