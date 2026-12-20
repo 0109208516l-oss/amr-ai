@@ -74,8 +74,18 @@ class RunService : Service() {
     private fun runJob(text: String) {
         val store = SettingsStore(this)
         val local = store.engine == "local"
-        val responder: Responder = if (local) LocalEngine(this) else GeminiResponder(store.apiKey, store.modelId)
+        val engine = if (local) LocalEngine(this) else null
+        val responder: Responder = engine ?: GeminiResponder(store.apiKey, store.modelId)
         val pipeline = ChatPipeline(this)
+        try {
+            runLoop(pipeline, responder, local, text)
+        } finally {
+            // The model is half a gigabyte: it goes back the moment this job is over.
+            engine?.close()
+        }
+    }
+
+    private fun runLoop(pipeline: ChatPipeline, responder: Responder, local: Boolean, text: String) {
 
         var attempt = 0
         while (true) {

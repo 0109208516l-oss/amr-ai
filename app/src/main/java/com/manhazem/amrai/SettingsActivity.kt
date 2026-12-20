@@ -126,7 +126,12 @@ class SettingsActivity : AppCompatActivity() {
         downloadBtn.setOnClickListener { startDownload() }
         deleteBtn.setOnClickListener {
             LocalModel(this).delete()
+            // Deleting the model also takes him back to Gemini, so he is never left with a
+            // local engine that has nothing to run.
+            store.engine = "gemini"
+            engineGemini.isChecked = true
             refreshLocal()
+            Toast.makeText(this, getString(R.string.local_removed), Toast.LENGTH_SHORT).show()
         }
         refreshLocal()
         refreshReference()

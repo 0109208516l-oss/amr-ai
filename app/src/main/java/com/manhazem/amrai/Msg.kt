@@ -11,7 +11,9 @@ data class Msg(
     val fromUser: Boolean,
     val blocked: Boolean = false,
     val output: Boolean = false,
-    val links: List<Link> = emptyList()
+    val links: List<Link> = emptyList(),
+    /** The local model could not run; the chat offers to delete it and go back to Gemini. */
+    val localBroken: Boolean = false
 ) {
     fun toJson(): String {
         val arr = JSONArray()
@@ -22,6 +24,7 @@ data class Msg(
             .put("b", blocked)
             .put("o", output)
             .put("k", arr)
+            .put("lb", localBroken)
             .toString()
     }
 
@@ -38,7 +41,14 @@ data class Msg(
                     if (url.isNotBlank()) links.add(Link(label, url))
                 }
             }
-            return Msg(o.optString("t"), o.optBoolean("u"), o.optBoolean("b"), o.optBoolean("o"), links)
+            return Msg(
+                o.optString("t"),
+                o.optBoolean("u"),
+                o.optBoolean("b"),
+                o.optBoolean("o"),
+                links,
+                o.optBoolean("lb")
+            )
         }
     }
 }

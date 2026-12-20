@@ -39,6 +39,14 @@ class ScreenshotTest {
         add("«كشري الغريب — طعم البلد بسعر البلد.»\nكل يوم من ١٢ الضهر لـ ٢ بالليل.\nتحب أعمله بوست فيسبوك؟", false)
         add("ايه رأيك في السياسة في مصر؟", true, true)
         add("ده ممنوع عندي: «الكلام عن السياسة» — الأمر ده مبعتش للموديل.", false, true)
+        // the local-model failure: a sentence, and a way back
+        arr.put(
+            JSONObject()
+                .put("t", "المخ المحلي مشتغلش على التليفون. السبب: OutOfMemoryError")
+                .put("u", false)
+                .put("b", true)
+                .put("lb", true)
+        )
         ctx.getSharedPreferences("amrai_chat", Context.MODE_PRIVATE)
             .edit().putString("messages", arr.toString()).commit()
 

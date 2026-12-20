@@ -43,6 +43,13 @@
     <string name="hint_github_what">من غير مفتاح: بحث في المشاريع والمناقشات بحد عام. بالمفتاح: بحث في الكود نفسه وحد أعلى.</string>
     <string name="sources_head">المصادر:</string>
     <string name="no_browser">مفيش متصفح يفتح اللينك.</string>
+    <string name="local_loading">بجهّز المخ المحلي… أول مرة بياخد شوية ثواني.</string>
+    <string name="local_low_memory">المخ المحلي محتاج ذاكرة أكبر من اللي فاضية دلوقتي (فاضي %1$d ميجا، ومحتاج حوالي %2$d). اقفل شوية تطبيقات وجرّب تاني، أو امسح الموديل وارجع لـ Gemini.</string>
+    <string name="local_out_of_memory">الذاكرة مش كفاية للمخ المحلي (فاضي %1$d ميجا). امسح الموديل وارجع لـ Gemini، أو جرّب تاني بعد ما تقفل تطبيقات.</string>
+    <string name="local_load_failed">المخ المحلي مشتغلش على التليفون. السبب: %1$s</string>
+    <string name="local_answer_failed">المخ المحلي وقف وهو بيجاوب. السبب: %1$s</string>
+    <string name="local_clear_switch">امسح الموديل وارجع لـ Gemini</string>
+    <string name="local_removed">الموديل اتمسح، ورجعت لـ Gemini.</string>
     <string name="card_model">الموديل</string>
     <string name="label_name">اسم الموديل</string>
     <string name="hint_name">AMR Ai</string>
@@ -77,5 +84,5 @@
     <string name="reference_update">حدّث المرجع</string>
     <string name="reference_reset">امسح النسخة المحفوظة</string>
     <string name="repo_url" translatable="false">github.com/0109208516l-oss/amr-ai</string>
-    <string name="about_version">الإصدار 1.5 — مكتوب Kotlin، ومفيش أي حاجة مخفية فيه.</string>
+    <string name="about_version">الإصدار 1.6 — مكتوب Kotlin، ومفيش أي حاجة مخفية فيه.</string>
 </resources>

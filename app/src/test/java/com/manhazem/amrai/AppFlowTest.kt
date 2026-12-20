@@ -38,10 +38,12 @@ class AppFlowTest {
         var calls = 0
         var lastSystem: String? = null
         var lastHistory: List<Msg> = emptyList()
+        var failWith: String? = null
         override fun respond(system: String, history: List<Msg>): Result<String> {
             calls++
             lastSystem = system
             lastHistory = history
+            failWith?.let { return Result.failure(Exception(it)) }
             return Result.success(reply)
         }
     }
@@ -244,5 +246,34 @@ class AppFlowTest {
         val a = launch()
         a.sendMessage("اكتبلي رسالة اعتذار لصاحبي")
         assertEquals(0, search.calls)
+    }
+
+    @Test
+    fun aLocalModelThatCannotLoadIsSaidPlainlyAndTheAppStaysOpen() {
+        SettingsStore(ctx).engine = "local"
+        fake.failWith = "المخ المحلي مشتغلش على التليفون. السبب: OutOfMemoryError"
+        val a = launch()
+        a.sendMessage("اكتبلي حاجة")
+        val last = ChatStore(ctx).all().last()
+        assertTrue("the failure was not marked as a local-model failure", last.localBroken)
+        assertTrue(last.blocked)
+        assertTrue(last.text.contains("مشتغلش"))
+        // The screen is still there and still usable.
+        a.sendMessage("اكتبلي حاجة تانية")
+        assertEquals(2, fake.calls)
+    }
+
+    @Test
+    fun theLocalFailureFlagSurvivesARestart() {
+        val m = Msg("السبب: كذا", false, true, false, emptyList(), true)
+        assertTrue(Msg.fromJson(m.toJson()).localBroken)
+        val plain = Msg("عادي", false)
+        assertFalse(Msg.fromJson(plain.toJson()).localBroken)
+    }
+
+    @Test
+    fun theWayBackToGeminiIsOfferedInWords() {
+        assertTrue(ctx.getString(R.string.local_clear_switch).contains("Gemini"))
+        assertTrue(ctx.getString(R.string.local_loading).contains("المخ المحلي"))
     }
 }

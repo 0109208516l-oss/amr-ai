@@ -130,7 +130,7 @@ class MainActivity : AppCompatActivity() {
         if (all.isEmpty()) {
             addBubble(getString(R.string.greeting).replace("{name}", store.modelName), false, false)
         } else {
-            for (m in all) addBubble(m.text, m.fromUser, m.blocked, m.output, m.links)
+            for (m in all) addBubble(m.text, m.fromUser, m.blocked, m.output, m.links, m.localBroken)
         }
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
@@ -258,7 +258,8 @@ class MainActivity : AppCompatActivity() {
         fromUser: Boolean,
         blocked: Boolean,
         output: Boolean = false,
-        links: List<Link> = emptyList()
+        links: List<Link> = emptyList(),
+        localBroken: Boolean = false
     ) {
         val row = layoutInflater.inflate(R.layout.item_message, box, false) as LinearLayout
         val bubble = row.findViewById<TextView>(R.id.bubble)
@@ -293,6 +294,29 @@ class MainActivity : AppCompatActivity() {
             if (blocks.isNotEmpty()) addCodeActions(blocks)
         }
         if (!fromUser && !blocked && links.isNotEmpty()) addSources(links)
+        if (localBroken) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.RIGHT
+            row.addView(
+                actionButton(getString(R.string.local_clear_switch), true) { clearLocalModel() }
+            )
+            box.addView(row)
+        }
+    }
+
+    /** Never leaves him stuck: the model goes, the brain goes back to Gemini, and he is told. */
+    private fun clearLocalModel() {
+        try {
+            LocalModel(this).delete()
+        } catch (e: Exception) {
+            // nothing to delete is the same outcome
+        }
+        localEngine?.close()
+        localEngine = null
+        store.engine = "gemini"
+        chat.add(Msg(getString(R.string.local_removed), false, false, true))
+        render()
     }
 
     /** The places the answer came from, as buttons that open in the browser. */
@@ -379,7 +403,9 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             val links = ChatPipeline.linkList(hits)
+            if (local) ui.post { showStatus(getString(R.string.local_loading)) }
             val first = responder.respond(PromptBuilder.build(base, text, sections, local, hits), history)
+            if (local) ui.post { showStatus(null) }
             first.mapCatching { answer ->
                 val loop = CodeFixLoop(responder, TermuxRunner(this), local)
                 val outcome = loop.run(answer) { s -> ui.post { showStatus(s) } }
@@ -395,11 +421,11 @@ class MainActivity : AppCompatActivity() {
         }
         if (responderOverride != null || inlineNetwork) {
             if (inlineNetwork) {
-                deliver(work())
+                deliver(work(), local)
             } else {
                 io.execute {
                     val result = work()
-                    ui.post { deliver(result) }
+                    ui.post { deliver(result, local) }
                 }
             }
         } else {
@@ -435,12 +461,24 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun deliver(result: Result<Answer>) {
+    /** The phone is short on memory: the model goes before the system decides to kill the app. */
+    override fun onTrimMemory(level: Int) {
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            localEngine?.close()
+        }
+        super.onTrimMemory(level)
+    }
+
+    private fun deliver(result: Result<Answer>, local: Boolean = false) {
         busy = false
         sendBtn.isEnabled = true
         result.fold(
             onSuccess = { chat.add(Msg(it.text, false, false, false, it.links)) },
-            onFailure = { chat.add(Msg(it.message ?: getString(R.string.err_generic), false, true)) }
+            onFailure = {
+                chat.add(
+                    Msg(it.message ?: getString(R.string.err_generic), false, true, false, emptyList(), local)
+                )
+            }
         )
         render()
     }
