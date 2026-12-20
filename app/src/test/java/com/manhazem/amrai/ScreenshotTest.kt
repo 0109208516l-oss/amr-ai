@@ -87,6 +87,35 @@ class ScreenshotTest {
         save(activity, File(outDir, "amrai-chat.png"))
     }
 
+    /** What he sees when the brain process dies: a sentence, the phone's own reason, a way out. */
+    @Test
+    fun renderBrainDeathReport() {
+        val ctx: Context = ApplicationProvider.getApplicationContext()
+        val arr = JSONArray()
+        arr.put(JSONObject().put("t", "اشرحلي الفرق بين المتغير والثابت").put("u", true).put("b", false))
+        arr.put(
+            JSONObject()
+                .put("t", "المخ المحلي وقف فجأة قبل ما يرد. التطبيق نفسه شغّال، والسبب اللي التليفون سجّله تحت.")
+                .put("u", false).put("b", true).put("lb", true)
+        )
+        arr.put(
+            JSONObject()
+                .put("t", "تشخيص: reason=… · signal=… · last=… · abort=<نص الرسالة من التليفون>")
+                .put("u", false).put("b", false).put("o", true)
+        )
+        ctx.getSharedPreferences("amrai_chat", Context.MODE_PRIVATE)
+            .edit().putString("messages", arr.toString()).commit()
+        val store = SettingsStore(ctx)
+        store.modelName = "AMR Ai"
+        store.engine = "local"
+        store.setForbidden(listOf("الكلام عن السياسة"))
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        layoutRoot(activity)
+        activity.findViewById<ScrollView>(R.id.scroll).fullScroll(View.FOCUS_DOWN)
+        layoutRoot(activity)
+        save(activity, File(outDir, "amrai-brain-death.png"))
+    }
+
     @Test
     fun renderSettingsTop() {
         seedChat()

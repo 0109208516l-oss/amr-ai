@@ -85,4 +85,7 @@
     <string name="reference_reset">امسح النسخة المحفوظة</string>
     <string name="repo_url" translatable="false">github.com/0109208516l-oss/amr-ai</string>
     <string name="about_version">الإصدار 1.6 — مكتوب Kotlin، ومفيش أي حاجة مخفية فيه.</string>
+    <string name="brain_died">المخ المحلي وقف فجأة قبل ما يرد. التطبيق نفسه شغّال، والسبب اللي التليفون سجّله تحت.</string>
+    <string name="brain_report">تشخيص: %1$s</string>
+    <string name="local_hash_bad">الملف اللي على التليفون مش مطابق للأصل (بصمته %1$s…). امسح الموديل ونزّله تاني.</string>
 </resources>

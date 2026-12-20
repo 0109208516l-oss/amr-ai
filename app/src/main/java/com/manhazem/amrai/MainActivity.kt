@@ -100,6 +100,7 @@ class MainActivity : AppCompatActivity() {
         showStatus(PipelineState.status)
         ui.postDelayed(poller, 700)
         askForNotificationPermission()
+        reportLastBrainDeath()
     }
 
     override fun onPause() {
@@ -116,6 +117,21 @@ class MainActivity : AppCompatActivity() {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 11)
             }
         }
+    }
+
+    /**
+     * The brain process died the last time he used the local model. Android kept the reason:
+     * signal, abort text, the step it was on. That line goes in the chat, once, copyable.
+     */
+    private fun reportLastBrainDeath() {
+        val report = try {
+            EngineExit.takeNew(this)
+        } catch (e: Throwable) {
+            null
+        }
+        if (report.isNullOrBlank()) return
+        chat.add(Msg(getString(R.string.brain_report, report), false, false, true))
+        render()
     }
 
     private fun render() {
@@ -265,6 +281,8 @@ class MainActivity : AppCompatActivity() {
         val bubble = row.findViewById<TextView>(R.id.bubble)
         bubble.text = ChatMarkdown.render(text)
         bubble.textDirection = View.TEXT_DIRECTION_RTL
+        // he can long-press and copy any line, including the brain's diagnostic
+        bubble.setTextIsSelectable(true)
         bubble.gravity = Gravity.START
         when {
             blocked -> {
@@ -281,6 +299,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (output) {
+            // a diagnostic line is Latin codes: read it left to right
+            bubble.textDirection = View.TEXT_DIRECTION_LTR
             bubble.setBackgroundResource(R.drawable.bg_bubble_model)
             bubble.setTextColor(getColor(R.color.text_dim))
             bubble.typeface = android.graphics.Typeface.MONOSPACE

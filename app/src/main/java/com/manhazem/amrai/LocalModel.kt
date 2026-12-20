@@ -23,6 +23,9 @@ class LocalModel(private val context: Context) {
         const val TOTAL_BYTES = 554_661_243L
         /** Anything much smaller than this is a broken download, not a model. */
         const val MIN_VALID_BYTES = 400_000_000L
+
+        /** The real file, byte for byte. Size alone cannot tell a corrupted transfer from a good one. */
+        const val SHA256 = "e3d981c01aeaaac69a84ffa0d4be13281b3176731063f1bea1c9fe6887bd9dee"
         const val APPROX_MB = 555
         const val PART_BYTES = 26_000_000L
 
@@ -70,6 +73,22 @@ class LocalModel(private val context: Context) {
     fun sizeMb(): Int = if (file.exists()) (file.length() / (1024 * 1024)).toInt() else 0
 
     fun delete(): Boolean = file.delete()
+
+    /** The digest of a file, read in 1 MB pieces so a 555 MB model never sits in the heap. */
+    fun sha256Of(file: java.io.File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(1 shl 20)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        val out = StringBuilder(64)
+        for (b in md.digest()) out.append(String.format("%02x", b))
+        return out.toString()
+    }
 
     @Volatile
     private var lastPct = -1
@@ -183,6 +202,16 @@ class LocalModel(private val context: Context) {
         if (head[4] != 'P'.code.toByte() || head[5] != 'K'.code.toByte()) {
             dest.delete()
             return Result.failure(Exception("الملف اللي نزل مش ملف موديل"))
+        }
+        // The size can be right and the bytes still wrong: hash it, and throw it away if it lies.
+        val digest = try {
+            sha256Of(dest)
+        } catch (e: Exception) {
+            return Result.failure(Exception("مش عارف أتأكد من الملف"))
+        }
+        if (!digest.equals(SHA256, ignoreCase = true)) {
+            dest.delete()
+            return Result.failure(Exception("الملف نزل مش مطابق للأصل. امسحه ونزّله تاني."))
         }
         lastPct = 100
         onProgress(100, dest.length())

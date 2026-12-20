@@ -35,6 +35,13 @@
             </intent-filter>
         </activity>
 
+        <!-- the on-device model runs here, in its own process: a native abort costs the brain,
+             never the screen, and the app stays up to explain what happened -->
+        <service
+            android:name=".BrainService"
+            android:exported="false"
+            android:process=":brain" />
+
         <service
             android:name=".RunService"
             android:exported="false"

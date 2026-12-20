@@ -29,6 +29,14 @@ class LocalEngineTest {
     }
 
     @Test
+    fun whenTheBrainIsGoneTheScreenStillHasASentence() {
+        val engine = LocalEngine(ctx)
+        val line = engine.deathMessage()
+        println("BRAIN-DEATH: " + line.replace("\n", " | "))
+        assertTrue("no plain Arabic when the brain dies: $line", line.contains("المخ المحلي"))
+    }
+
+    @Test
     fun freeMemoryIsReadable() {
         val mb = LocalEngine.freeRamMb(ctx)
         println("LOCAL free ram mb=" + mb)
